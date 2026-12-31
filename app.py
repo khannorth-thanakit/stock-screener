@@ -18,6 +18,12 @@ from plotly.subplots import make_subplots
 import streamlit as st
 import yfinance as yf
 
+import importlib
+import screener as _screener_mod
+
+if "market_filter" not in getattr(_screener_mod.GlobalFilterConfig, "__dataclass_fields__", {}):
+    importlib.reload(_screener_mod)
+
 from fetch_data import DATA_DIR, OUTPUT_CSV, OUTPUT_META, OUTPUT_PARQUET, run_fetch
 from metrics import compute_technical_series, extract_technical_metrics
 from screener import (
