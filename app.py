@@ -337,12 +337,18 @@ with st.sidebar:
 
     # Global filters
     with st.expander("🌐 ตัวกรองทั่วไป (Universe)", expanded=True):
-        search_text = st.text_input("ค้นหาชื่อหุ้น / Ticker (คั่นด้วย ,)", placeholder="เช่น PTT, SCB, TMW")
+        market_map = {
+            "ทั้งหมด (ไทย + US)": "ALL",
+            "หุ้นไทย (SET .BK)": "TH",
+            "หุ้น US (NASDAQ / NYSE)": "US",
+        }
+        market_label = st.selectbox("ตลาด (Market)", options=list(market_map.keys()), index=0)
+        search_text = st.text_input("ค้นหาชื่อหุ้น / Ticker (คั่นด้วย ,)", placeholder="เช่น PTT, AAPL, NVDA")
         exclude_reits = st.checkbox("ตัดกองทุน REIT / Property / IFF", value=False)
         exclude_financials = st.checkbox("ตัดกลุ่มธนาคาร/การเงิน (Financials)", value=False)
         sector_choices = sorted(raw_df["sector"].dropna().unique().tolist()) if (not raw_df.empty and "sector" in raw_df.columns) else []
         selected_sectors = st.multiselect("เลือกกลุ่มอุตสาหกรรม (Sector)", options=sector_choices)
-        min_price = st.number_input("ราคาขั้นต่ำ (บาท)", min_value=0.0, value=0.0, step=0.5)
+        min_price = st.number_input("ราคาขั้นต่ำ (ตามสกุลเงินของตลาด)", min_value=0.0, value=0.0, step=0.5)
 
     # Fundamental config
     with st.expander("🏦 Fundamental Config", expanded=True):
@@ -423,6 +429,7 @@ with st.sidebar:
 
 # Build Config dataclasses
 gcfg = GlobalFilterConfig(
+    market_filter=market_map[market_label],
     search_text=search_text,
     exclude_reits=exclude_reits,
     exclude_financials=exclude_financials,

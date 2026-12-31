@@ -99,6 +99,7 @@ class TechnicalConfig:
 
 @dataclass
 class GlobalFilterConfig:
+    market_filter: str = "ALL"  # "ALL", "TH", "US"
     search_text: str = ""
     exclude_reits: bool = False
     exclude_financials: bool = False
@@ -119,10 +120,15 @@ def _ensure_bool(df: pd.DataFrame, col: str) -> pd.Series:
 
 
 def apply_global_filters(df: pd.DataFrame, gcfg: GlobalFilterConfig) -> pd.DataFrame:
-    """Filter universe by ticker search, sector, REIT/financial flags, and min price."""
+    """Filter universe by market, ticker search, sector, REIT/financial flags, and min price."""
     if df.empty:
         return df.copy()
     mask = pd.Series(True, index=df.index)
+
+    if gcfg.market_filter == "TH":
+        mask &= df["ticker"].astype(str).str.upper().str.endswith(".BK")
+    elif gcfg.market_filter == "US":
+        mask &= ~df["ticker"].astype(str).str.upper().str.endswith(".BK")
 
     if gcfg.search_text.strip():
         tokens = [t.strip().upper() for t in gcfg.search_text.replace(";", ",").split(",") if t.strip()]

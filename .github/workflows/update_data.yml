@@ -4,6 +4,8 @@ on:
   schedule:
     # Mon-Fri at 11:00 UTC (18:00 ICT — after SET market close)
     - cron: "0 11 * * 1-5"
+    # Mon-Fri at 22:30 UTC (05:30 ICT next day — after NASDAQ/NYSE market close)
+    - cron: "30 22 * * 1-5"
   workflow_dispatch:
     inputs:
       limit:
@@ -17,7 +19,7 @@ permissions:
 jobs:
   fetch-and-commit:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -38,7 +40,7 @@ jobs:
           INPUT_LIMIT: ${{ github.event.inputs.limit }}
         run: |
           LIMIT="${INPUT_LIMIT:-0}"
-          python fetch_data.py --workers 6 --sleep 0.15 --limit "$LIMIT"
+          python fetch_data.py --workers 8 --sleep 0.1 --limit "$LIMIT"
 
       - name: Commit updated dataset
         run: |
