@@ -1,10 +1,14 @@
 {
-  "updated_at_utc": "2026-12-31T10:25:58.108325+00:00",
+  "updated_at_utc": "2026-12-31T18:27:26.079192+00:00",
   "total_requested": 1451,
-  "total_fetched": 1436,
-  "total_failed": 15,
-  "elapsed_seconds": 263.8,
+  "total_fetched": 1435,
+  "total_failed": 16,
+  "elapsed_seconds": 227.2,
   "failed_symbols": [
+    {
+      "ticker": "CIMBT.BK",
+      "reason": "no_data"
+    },
     {
       "ticker": "COLOR.BK",
       "reason": "no_data"
@@ -26,11 +30,11 @@
       "reason": "no_data"
     },
     {
-      "ticker": "JKN.BK",
+      "ticker": "JCKH.BK",
       "reason": "no_data"
     },
     {
-      "ticker": "JCKH.BK",
+      "ticker": "JKN.BK",
       "reason": "no_data"
     },
     {
