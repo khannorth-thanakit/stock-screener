@@ -1,0 +1,53 @@
+name: Update Stock Screener Data
+
+on:
+  schedule:
+    # Mon-Fri at 11:00 UTC (18:00 ICT — after SET market close)
+    - cron: "0 11 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Limit tickers for testing (0 = all)"
+        required: false
+        default: "0"
+
+permissions:
+  contents: write
+
+jobs:
+  fetch-and-commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Fetch latest stock data
+        env:
+          INPUT_LIMIT: ${{ github.event.inputs.limit }}
+        run: |
+          LIMIT="${INPUT_LIMIT:-0}"
+          python fetch_data.py --workers 6 --sleep 0.15 --limit "$LIMIT"
+
+      - name: Commit updated dataset
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/stocks_latest.parquet data/stocks_latest.csv data/meta.json
+          if git diff --cached --quiet; then
+            echo "No data changes to commit."
+          else
+            git commit -m "chore: update stock screener data ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+            git push
+          fi
