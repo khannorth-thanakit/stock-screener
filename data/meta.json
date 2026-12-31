@@ -1,10 +1,46 @@
 {
-  "updated_at_utc": "2026-12-31T10:03:42.190403+00:00",
-  "total_requested": 933,
-  "total_fetched": 929,
-  "total_failed": 4,
-  "elapsed_seconds": 172.6,
+  "updated_at_utc": "2026-12-31T10:25:58.108325+00:00",
+  "total_requested": 1451,
+  "total_fetched": 1436,
+  "total_failed": 15,
+  "elapsed_seconds": 263.8,
   "failed_symbols": [
+    {
+      "ticker": "COLOR.BK",
+      "reason": "no_data"
+    },
+    {
+      "ticker": "DV8.BK",
+      "reason": "no_data"
+    },
+    {
+      "ticker": "GLAND.BK",
+      "reason": "no_data"
+    },
+    {
+      "ticker": "GSTEEL.BK",
+      "reason": "no_data"
+    },
+    {
+      "ticker": "HEALTH.BK",
+      "reason": "no_data"
+    },
+    {
+      "ticker": "JKN.BK",
+      "reason": "no_data"
+    },
+    {
+      "ticker": "JCKH.BK",
+      "reason": "no_data"
+    },
+    {
+      "ticker": "LRH.BK",
+      "reason": "no_data"
+    },
+    {
+      "ticker": "NEWS.BK",
+      "reason": "no_data"
+    },
     {
       "ticker": "PSTC.BK",
       "reason": "no_data"
@@ -14,11 +50,19 @@
       "reason": "no_data"
     },
     {
+      "ticker": "SVI.BK",
+      "reason": "no_data"
+    },
+    {
       "ticker": "THCOM.BK",
       "reason": "no_data"
     },
     {
       "ticker": "UOBKH.BK",
+      "reason": "no_data"
+    },
+    {
+      "ticker": "WELL.BK",
       "reason": "no_data"
     }
   ]
