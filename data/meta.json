@@ -1,18 +1,10 @@
 {
-  "updated_at_utc": "2027-01-01T03:09:38.663179+00:00",
+  "updated_at_utc": "2027-01-01T18:47:02.886844+00:00",
   "total_requested": 1451,
-  "total_fetched": 1436,
-  "total_failed": 15,
-  "elapsed_seconds": 259.7,
+  "total_fetched": 1440,
+  "total_failed": 11,
+  "elapsed_seconds": 228.8,
   "failed_symbols": [
-    {
-      "ticker": "COLOR.BK",
-      "reason": "no_data"
-    },
-    {
-      "ticker": "DV8.BK",
-      "reason": "no_data"
-    },
     {
       "ticker": "GLAND.BK",
       "reason": "no_data"
@@ -30,15 +22,7 @@
       "reason": "no_data"
     },
     {
-      "ticker": "JKN.BK",
-      "reason": "no_data"
-    },
-    {
       "ticker": "LRH.BK",
-      "reason": "no_data"
-    },
-    {
-      "ticker": "NEWS.BK",
       "reason": "no_data"
     },
     {
