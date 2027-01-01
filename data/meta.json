@@ -1,14 +1,10 @@
 {
-  "updated_at_utc": "2026-12-31T18:27:26.079192+00:00",
+  "updated_at_utc": "2027-01-01T03:09:38.663179+00:00",
   "total_requested": 1451,
-  "total_fetched": 1435,
-  "total_failed": 16,
-  "elapsed_seconds": 227.2,
+  "total_fetched": 1436,
+  "total_failed": 15,
+  "elapsed_seconds": 259.7,
   "failed_symbols": [
-    {
-      "ticker": "CIMBT.BK",
-      "reason": "no_data"
-    },
     {
       "ticker": "COLOR.BK",
       "reason": "no_data"
