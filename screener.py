@@ -78,23 +78,43 @@ class FundamentalConfig:
 
 @dataclass
 class TechnicalConfig:
-    use_trend: bool = True         # MA50 > MA200
+    use_trend: bool = True              # MA50 > MA200
+    use_price_above_ma20: bool = False  # Close > MA20
     use_price_above_ma50: bool = False
     use_price_above_ma200: bool = False
-    use_rsi: bool = True           # rsi_min <= RSI <= rsi_max
-    use_macd: bool = True          # MACD > MACD_Signal
-    use_volume: bool = True        # Volume >= vol_ratio_min * VOL_MA20
+    use_ma_alignment: bool = False      # Close > MA20 > MA50 > MA200
+    use_ma200_rising: bool = False      # MA200 > MA200 (20d ago)
+    use_rsi: bool = True                # rsi_min <= RSI <= rsi_max
+    use_macd: bool = True               # MACD > MACD_Signal
+    use_macd_cross_up: bool = False     # Fresh MACD cross-up within 3 bars
+    use_macd_hist_rising: bool = False  # MACD_Hist > prev MACD_Hist
+    use_volume: bool = True             # Volume >= vol_ratio_min * VOL_MA20
+    use_liquidity: bool = False         # Avg Daily Value 20D >= min_daily_value_m (M)
+    use_near_52w_high: bool = False     # from_52w_high_pct >= -max_from_52w_high_pct
+    use_atr_range: bool = False         # atr_pct_min <= atr_pct <= atr_pct_max
 
     rsi_min: float = 50.0
     rsi_max: float = 70.0
     vol_ratio_min: float = 1.0
+    min_daily_value_m: float = 5.0
+    max_from_52w_high_pct: float = 15.0
+    atr_pct_min: float = 1.0
+    atr_pct_max: float = 8.0
 
     w_trend: float = 1.0
+    w_price_above_ma20: float = 1.0
     w_price_above_ma50: float = 1.0
     w_price_above_ma200: float = 1.0
+    w_ma_alignment: float = 1.0
+    w_ma200_rising: float = 1.0
     w_rsi: float = 1.0
     w_macd: float = 1.0
+    w_macd_cross_up: float = 1.0
+    w_macd_hist_rising: float = 1.0
     w_volume: float = 1.0
+    w_liquidity: float = 1.0
+    w_near_52w_high: float = 1.0
+    w_atr_range: float = 1.0
 
 
 @dataclass
@@ -340,12 +360,22 @@ def evaluate_technical(df: pd.DataFrame, cfg: TechnicalConfig) -> tuple[pd.DataF
         return out, [], 0.0
 
     close = _ensure_numeric(out, "tech_close")
+    ma20 = _ensure_numeric(out, "ma20")
     ma50 = _ensure_numeric(out, "ma50")
     ma200 = _ensure_numeric(out, "ma200")
+    ma200_rising = _ensure_bool(out, "ma200_rising")
     rsi = _ensure_numeric(out, "rsi")
     macd = _ensure_numeric(out, "macd")
     macd_sig = _ensure_numeric(out, "macd_signal")
+    macd_cross_up = _ensure_bool(out, "macd_cross_up_3d")
+    macd_hist_rising = _ensure_bool(out, "macd_hist_rising")
     vol_ratio = _ensure_numeric(out, "vol_ratio")
+    vol_ma20 = _ensure_numeric(out, "vol_ma20")
+    avg_val = _ensure_numeric(out, "avg_daily_value_20d")
+    avg_val = avg_val.fillna(close * vol_ma20)
+    out["avg_daily_value_m"] = (avg_val / 1e6).round(2)
+    from_52w = _ensure_numeric(out, "from_52w_high_pct")
+    atr_pct = _ensure_numeric(out, "atr_pct")
 
     conditions: list[tuple[str, str, bool, float, pd.Series]] = [
         (
@@ -354,6 +384,13 @@ def evaluate_technical(df: pd.DataFrame, cfg: TechnicalConfig) -> tuple[pd.DataF
             cfg.use_trend,
             cfg.w_trend,
             ma50.notna() & ma200.notna() & (ma50 > ma200),
+        ),
+        (
+            "T_Price_MA20",
+            "Close > MA20",
+            cfg.use_price_above_ma20,
+            cfg.w_price_above_ma20,
+            close.notna() & ma20.notna() & (close > ma20),
         ),
         (
             "T_Price_MA50",
@@ -370,6 +407,21 @@ def evaluate_technical(df: pd.DataFrame, cfg: TechnicalConfig) -> tuple[pd.DataF
             close.notna() & ma200.notna() & (close > ma200),
         ),
         (
+            "T_Align",
+            "Close > MA20 > MA50 > MA200",
+            cfg.use_ma_alignment,
+            cfg.w_ma_alignment,
+            close.notna() & ma20.notna() & ma50.notna() & ma200.notna()
+            & (close > ma20) & (ma20 > ma50) & (ma50 > ma200),
+        ),
+        (
+            "T_MA200_Up",
+            "MA200 Rising",
+            cfg.use_ma200_rising,
+            cfg.w_ma200_rising,
+            ma200_rising,
+        ),
+        (
             "T_RSI",
             f"RSI {cfg.rsi_min:.0f}-{cfg.rsi_max:.0f}",
             cfg.use_rsi,
@@ -384,11 +436,46 @@ def evaluate_technical(df: pd.DataFrame, cfg: TechnicalConfig) -> tuple[pd.DataF
             macd.notna() & macd_sig.notna() & (macd > macd_sig),
         ),
         (
+            "T_MACD_Cross",
+            "MACD Cross Up (3d)",
+            cfg.use_macd_cross_up,
+            cfg.w_macd_cross_up,
+            macd_cross_up,
+        ),
+        (
+            "T_Hist_Up",
+            "MACD Hist Rising",
+            cfg.use_macd_hist_rising,
+            cfg.w_macd_hist_rising,
+            macd_hist_rising,
+        ),
+        (
             "T_Volume",
             f"Vol >= {cfg.vol_ratio_min:.1f}x MA20",
             cfg.use_volume,
             cfg.w_volume,
             vol_ratio.notna() & (vol_ratio >= cfg.vol_ratio_min),
+        ),
+        (
+            "T_Liquidity",
+            f"Val >= {cfg.min_daily_value_m:.1f}M/day",
+            cfg.use_liquidity,
+            cfg.w_liquidity,
+            out["avg_daily_value_m"].notna() & (out["avg_daily_value_m"] >= cfg.min_daily_value_m),
+        ),
+        (
+            "T_Near52W",
+            f"Within -{cfg.max_from_52w_high_pct:.0f}% 52W High",
+            cfg.use_near_52w_high,
+            cfg.w_near_52w_high,
+            from_52w.notna() & (from_52w >= -abs(cfg.max_from_52w_high_pct)),
+        ),
+        (
+            "T_ATR",
+            f"ATR% {cfg.atr_pct_min:.1f}-{cfg.atr_pct_max:.1f}%",
+            cfg.use_atr_range,
+            cfg.w_atr_range,
+            atr_pct.notna() & (atr_pct >= cfg.atr_pct_min) & (atr_pct <= cfg.atr_pct_max),
         ),
     ]
 
@@ -496,11 +583,19 @@ def export_excel_bytes(
         {"Section": "Fundamental", "Parameter": "eps_gt_0", "Value": "ON" if fcfg.use_eps_pos else "OFF"},
         {"Section": "Fundamental", "Parameter": "pe_range", "Value": f"{fcfg.pe_min}-{fcfg.pe_max}" if fcfg.use_pe_range else "OFF"},
         {"Section": "Technical", "Parameter": "trend_ma50_gt_ma200", "Value": "ON" if tcfg.use_trend else "OFF"},
+        {"Section": "Technical", "Parameter": "close_gt_ma20", "Value": "ON" if tcfg.use_price_above_ma20 else "OFF"},
         {"Section": "Technical", "Parameter": "close_gt_ma50", "Value": "ON" if tcfg.use_price_above_ma50 else "OFF"},
         {"Section": "Technical", "Parameter": "close_gt_ma200", "Value": "ON" if tcfg.use_price_above_ma200 else "OFF"},
+        {"Section": "Technical", "Parameter": "ma_alignment", "Value": "ON" if tcfg.use_ma_alignment else "OFF"},
+        {"Section": "Technical", "Parameter": "ma200_rising", "Value": "ON" if tcfg.use_ma200_rising else "OFF"},
         {"Section": "Technical", "Parameter": "rsi_range", "Value": f"{tcfg.rsi_min}-{tcfg.rsi_max}" if tcfg.use_rsi else "OFF"},
         {"Section": "Technical", "Parameter": "macd_gt_signal", "Value": "ON" if tcfg.use_macd else "OFF"},
+        {"Section": "Technical", "Parameter": "macd_cross_up_3d", "Value": "ON" if tcfg.use_macd_cross_up else "OFF"},
+        {"Section": "Technical", "Parameter": "macd_hist_rising", "Value": "ON" if tcfg.use_macd_hist_rising else "OFF"},
         {"Section": "Technical", "Parameter": "vol_ratio_min", "Value": tcfg.vol_ratio_min if tcfg.use_volume else "OFF"},
+        {"Section": "Technical", "Parameter": "min_daily_value_m", "Value": tcfg.min_daily_value_m if tcfg.use_liquidity else "OFF"},
+        {"Section": "Technical", "Parameter": "max_from_52w_high_pct", "Value": tcfg.max_from_52w_high_pct if tcfg.use_near_52w_high else "OFF"},
+        {"Section": "Technical", "Parameter": "atr_pct_range", "Value": f"{tcfg.atr_pct_min}-{tcfg.atr_pct_max}" if tcfg.use_atr_range else "OFF"},
     ]
     df_config = pd.DataFrame(config_rows)
 

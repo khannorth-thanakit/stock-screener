@@ -19,9 +19,11 @@ import streamlit as st
 import yfinance as yf
 
 import importlib
+import metrics as _metrics_mod
 import screener as _screener_mod
 
-if "market_filter" not in getattr(_screener_mod.GlobalFilterConfig, "__dataclass_fields__", {}):
+if "use_liquidity" not in getattr(_screener_mod.TechnicalConfig, "__dataclass_fields__", {}):
+    importlib.reload(_metrics_mod)
     importlib.reload(_screener_mod)
 
 from fetch_data import DATA_DIR, OUTPUT_CSV, OUTPUT_META, OUTPUT_PARQUET, run_fetch
@@ -65,9 +67,14 @@ PRESETS: dict[str, dict[str, Any]] = {
         "use_ni3y_liab": True, "w_ni3y_liab": 1.0,
         "use_eps_pos": True, "w_eps_pos": 1.0,
         "use_pe": False, "pe_min": 0.0, "pe_max": 20.0, "w_pe": 1.0,
-        "t_use_trend": True, "t_use_c_ma50": False, "t_use_c_ma200": False,
+        "t_use_trend": True, "t_use_c_ma20": False, "t_use_c_ma50": False, "t_use_c_ma200": False,
+        "t_use_align": False, "t_use_ma200_up": False,
         "t_use_rsi": True, "t_rsi_min": 50.0, "t_rsi_max": 70.0,
-        "t_use_macd": True, "t_use_vol": True, "t_vol_min": 1.0,
+        "t_use_macd": True, "t_use_macd_cross": False, "t_use_hist_up": False,
+        "t_use_vol": True, "t_vol_min": 1.0,
+        "t_use_liq": False, "t_liq_min": 5.0,
+        "t_use_near52w": False, "t_near52w_max": 15.0,
+        "t_use_atr": False, "t_atr_min": 1.0, "t_atr_max": 8.0,
     },
     "เน้นปันผลมั่นคง (Dividend)": {
         "de_mode_label": list(DE_MODE_OPTIONS.keys())[1],
@@ -84,9 +91,14 @@ PRESETS: dict[str, dict[str, Any]] = {
         "use_ni3y_liab": False, "w_ni3y_liab": 1.0,
         "use_eps_pos": True, "w_eps_pos": 1.0,
         "use_pe": True, "pe_min": 0.0, "pe_max": 15.0, "w_pe": 1.0,
-        "t_use_trend": False, "t_use_c_ma50": False, "t_use_c_ma200": False,
+        "t_use_trend": False, "t_use_c_ma20": False, "t_use_c_ma50": False, "t_use_c_ma200": False,
+        "t_use_align": False, "t_use_ma200_up": False,
         "t_use_rsi": True, "t_rsi_min": 30.0, "t_rsi_max": 60.0,
-        "t_use_macd": False, "t_use_vol": False, "t_vol_min": 1.0,
+        "t_use_macd": False, "t_use_macd_cross": False, "t_use_hist_up": False,
+        "t_use_vol": False, "t_vol_min": 1.0,
+        "t_use_liq": True, "t_liq_min": 2.0,
+        "t_use_near52w": False, "t_near52w_max": 25.0,
+        "t_use_atr": False, "t_atr_min": 0.5, "t_atr_max": 6.0,
     },
     "VI ยืดหยุ่น (Value + Quality)": {
         "de_mode_label": list(DE_MODE_OPTIONS.keys())[1],
@@ -103,9 +115,14 @@ PRESETS: dict[str, dict[str, Any]] = {
         "use_ni3y_liab": False, "w_ni3y_liab": 1.0,
         "use_eps_pos": True, "w_eps_pos": 1.0,
         "use_pe": True, "pe_min": 0.0, "pe_max": 18.0, "w_pe": 1.0,
-        "t_use_trend": True, "t_use_c_ma50": False, "t_use_c_ma200": True,
+        "t_use_trend": True, "t_use_c_ma20": True, "t_use_c_ma50": False, "t_use_c_ma200": True,
+        "t_use_align": False, "t_use_ma200_up": True,
         "t_use_rsi": True, "t_rsi_min": 40.0, "t_rsi_max": 70.0,
-        "t_use_macd": True, "t_use_vol": False, "t_vol_min": 1.0,
+        "t_use_macd": True, "t_use_macd_cross": False, "t_use_hist_up": True,
+        "t_use_vol": False, "t_vol_min": 1.0,
+        "t_use_liq": True, "t_liq_min": 5.0,
+        "t_use_near52w": True, "t_near52w_max": 20.0,
+        "t_use_atr": False, "t_atr_min": 1.0, "t_atr_max": 8.0,
     },
 }
 
@@ -423,9 +440,15 @@ with st.sidebar:
 
     # Technical config
     with st.expander("📈 Technical Config", expanded=True):
+        st.caption("แนวโน้ม (Trend)")
         st.checkbox("Trend: MA50 > MA200", key="t_use_trend")
+        st.checkbox("ราคา Close > MA20", key="t_use_c_ma20")
         st.checkbox("ราคา Close > MA50", key="t_use_c_ma50")
         st.checkbox("ราคา Close > MA200", key="t_use_c_ma200")
+        st.checkbox("เรียงตัวสมบูรณ์ (Close > MA20 > MA50 > MA200)", key="t_use_align")
+        st.checkbox("MA200 กำลังชี้ขึ้น (สูงกว่า 20 วันก่อน)", key="t_use_ma200_up")
+
+        st.caption("โมเมนตัม (Momentum)")
         st.checkbox("RSI (Wilder's) อยู่ในช่วง", key="t_use_rsi")
         if st.session_state["t_use_rsi"]:
             rc1, rc2 = st.columns(2)
@@ -434,9 +457,26 @@ with st.sidebar:
             with rc2:
                 st.number_input("RSI Max", min_value=0.0, max_value=100.0, step=1.0, key="t_rsi_max")
         st.checkbox("MACD > MACD Signal", key="t_use_macd")
+        st.checkbox("MACD เพิ่งตัด Signal ขึ้น (ภายใน 3 วัน)", key="t_use_macd_cross")
+        st.checkbox("MACD Histogram กำลังเพิ่มขึ้น", key="t_use_hist_up")
+
+        st.caption("สภาพคล่อง & ความผันผวน (Liquidity & Risk)")
         st.checkbox("Volume ≥ เท่าของ VOL_MA20", key="t_use_vol")
         if st.session_state["t_use_vol"]:
             st.number_input("Volume Ratio ขั้นต่ำ", min_value=0.1, max_value=10.0, step=0.1, key="t_vol_min")
+        st.checkbox("มูลค่าซื้อขายเฉลี่ย 20 วัน ≥ (ล้าน/วัน)", key="t_use_liq")
+        if st.session_state["t_use_liq"]:
+            st.number_input("มูลค่าขั้นต่ำ (ล้าน/วัน)", min_value=0.1, max_value=5000.0, step=1.0, key="t_liq_min")
+        st.checkbox("ราคาอยู่ห่าง 52W High ไม่เกิน (%)", key="t_use_near52w")
+        if st.session_state["t_use_near52w"]:
+            st.number_input("ห่าง High 52W ไม่เกิน (%)", min_value=1.0, max_value=80.0, step=1.0, key="t_near52w_max")
+        st.checkbox("ความผันผวน ATR% อยู่ในช่วง", key="t_use_atr")
+        if st.session_state["t_use_atr"]:
+            ac1, ac2 = st.columns(2)
+            with ac1:
+                st.number_input("ATR% Min", min_value=0.0, max_value=30.0, step=0.5, key="t_atr_min")
+            with ac2:
+                st.number_input("ATR% Max", min_value=0.5, max_value=50.0, step=0.5, key="t_atr_max")
 
 
 # Build Config dataclasses
@@ -487,14 +527,26 @@ fcfg = FundamentalConfig(
 )
 tcfg = TechnicalConfig(
     use_trend=st.session_state["t_use_trend"],
+    use_price_above_ma20=st.session_state["t_use_c_ma20"],
     use_price_above_ma50=st.session_state["t_use_c_ma50"],
     use_price_above_ma200=st.session_state["t_use_c_ma200"],
+    use_ma_alignment=st.session_state["t_use_align"],
+    use_ma200_rising=st.session_state["t_use_ma200_up"],
     use_rsi=st.session_state["t_use_rsi"],
     use_macd=st.session_state["t_use_macd"],
+    use_macd_cross_up=st.session_state["t_use_macd_cross"],
+    use_macd_hist_rising=st.session_state["t_use_hist_up"],
     use_volume=st.session_state["t_use_vol"],
+    use_liquidity=st.session_state["t_use_liq"],
+    use_near_52w_high=st.session_state["t_use_near52w"],
+    use_atr_range=st.session_state["t_use_atr"],
     rsi_min=float(st.session_state["t_rsi_min"]),
     rsi_max=float(st.session_state["t_rsi_max"]),
     vol_ratio_min=float(st.session_state["t_vol_min"]),
+    min_daily_value_m=float(st.session_state["t_liq_min"]),
+    max_from_52w_high_pct=float(st.session_state["t_near52w_max"]),
+    atr_pct_min=float(st.session_state["t_atr_min"]),
+    atr_pct_max=float(st.session_state["t_atr_max"]),
 )
 
 ev_res = evaluate_all(raw_df, gcfg, fcfg, tcfg)
@@ -708,9 +760,10 @@ with tab_tech:
             t_cols_show = [
                 "ticker", "name", "tech_close", "tech_date",
                 "chg_1d_pct", "chg_1m_pct", "chg_3m_pct",
-                "ma50", "ma200", "price_vs_ma50_pct", "price_vs_ma200_pct",
+                "ma20", "ma50", "ma200", "price_vs_ma50_pct", "price_vs_ma200_pct",
                 "rsi", "macd", "macd_signal", "macd_hist",
-                "volume", "vol_ma20", "vol_ratio", "from_52w_high_pct",
+                "volume", "vol_ma20", "vol_ratio", "avg_daily_value_m",
+                "atr_pct", "from_52w_high_pct",
                 "tech_score", "tech_score_pct", "tech_pass_all", "tech_failed_list",
             ] + t_cond_cols
             t_cols_show = list(dict.fromkeys([c for c in t_cols_show if c in t_df.columns]))
@@ -774,8 +827,9 @@ with tab_tech:
             df_live_ev = st.session_state["live_tech_df"]
             live_t_cols = st.session_state["live_tech_cols"]
             show_l_cols = [
-                "ticker", "tech_close", "tech_date", "ma50", "ma200", "rsi",
-                "macd", "macd_signal", "volume", "vol_ma20", "vol_ratio",
+                "ticker", "tech_close", "tech_date", "ma20", "ma50", "ma200", "rsi",
+                "macd", "macd_signal", "macd_hist", "volume", "vol_ma20", "vol_ratio",
+                "avg_daily_value_m", "atr_pct", "from_52w_high_pct",
                 "tech_score", "tech_pass_all", "tech_failed_list",
             ] + live_t_cols
             show_l_cols = list(dict.fromkeys([c for c in show_l_cols if c in df_live_ev.columns]))

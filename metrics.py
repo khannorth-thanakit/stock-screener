@@ -563,6 +563,21 @@ def compute_technical_series(
         out["VOL_MA"] = out["Volume"].rolling(vol_ma_period).mean()
     else:
         out["VOL_MA"] = np.nan
+
+    # Average True Range (Wilder's 14-period ATR)
+    if {"High", "Low", "Close"}.issubset(out.columns):
+        prev_close = out["Close"].shift(1)
+        tr = pd.concat(
+            [
+                (out["High"] - out["Low"]).abs(),
+                (out["High"] - prev_close).abs(),
+                (out["Low"] - prev_close).abs(),
+            ],
+            axis=1,
+        ).max(axis=1)
+        out["ATR14"] = tr.ewm(alpha=1.0 / 14.0, min_periods=14, adjust=False).mean()
+    else:
+        out["ATR14"] = np.nan
     return out
 
 
@@ -589,15 +604,21 @@ def extract_technical_metrics(
         "ma20": None,
         "ma50": None,
         "ma200": None,
+        "ma200_rising": False,
         "price_vs_ma50_pct": None,
         "price_vs_ma200_pct": None,
         "rsi": None,
         "macd": None,
         "macd_signal": None,
         "macd_hist": None,
+        "macd_hist_rising": False,
+        "macd_cross_up_3d": False,
         "volume": None,
         "vol_ma20": None,
         "vol_ratio": None,
+        "avg_daily_value_20d": None,
+        "atr14": None,
+        "atr_pct": None,
         "high_52w": None,
         "low_52w": None,
         "from_52w_high_pct": None,
@@ -636,10 +657,44 @@ def extract_technical_metrics(
     macd_hist_val = to_float(last["MACD_Hist"])
     vol_val = to_float(last["Volume"]) if "Volume" in last else None
     vol_ma_val = to_float(last["VOL_MA"]) if "VOL_MA" in last else None
+    atr14_val = to_float(last["ATR14"]) if "ATR14" in last else None
 
     vol_ratio = None
     if vol_val is not None and vol_ma_val is not None and vol_ma_val > 0:
         vol_ratio = vol_val / vol_ma_val
+
+    avg_daily_value_20d = None
+    if close_val is not None and vol_ma_val is not None and vol_ma_val > 0:
+        avg_daily_value_20d = close_val * vol_ma_val
+
+    atr_pct = None
+    if atr14_val is not None and close_val is not None and close_val > 0:
+        atr_pct = (atr14_val / close_val) * 100.0
+
+    # MA200 rising compared to 20 trading days ago
+    ma200_rising = False
+    if len(work) >= 21 and ma200_val is not None:
+        ma200_prev = to_float(work["MA_LONG"].iloc[-21])
+        if ma200_prev is not None:
+            ma200_rising = ma200_val > ma200_prev
+
+    # MACD Histogram rising vs previous bar
+    macd_hist_rising = False
+    if len(work) >= 2 and macd_hist_val is not None:
+        prev_hist = to_float(work["MACD_Hist"].iloc[-2])
+        if prev_hist is not None:
+            macd_hist_rising = macd_hist_val > prev_hist
+
+    # Fresh MACD bullish crossover within last 3 bars (and still above signal today)
+    macd_cross_up_3d = False
+    if len(work) >= 4 and macd_val is not None and macd_sig_val is not None and macd_val > macd_sig_val:
+        recent_hist = work["MACD_Hist"].iloc[-4:]
+        if not recent_hist.isna().any():
+            vals = recent_hist.values
+            for j in range(1, len(vals)):
+                if vals[j - 1] <= 0.0 and vals[j] > 0.0:
+                    macd_cross_up_3d = True
+                    break
 
     def _pct_change_back(bars: int) -> Optional[float]:
         if len(work) > bars and close_val is not None:
@@ -680,15 +735,21 @@ def extract_technical_metrics(
         "ma20": round_opt(ma20_val, 2),
         "ma50": round_opt(ma50_val, 2),
         "ma200": round_opt(ma200_val, 2),
+        "ma200_rising": bool(ma200_rising),
         "price_vs_ma50_pct": price_vs_ma50,
         "price_vs_ma200_pct": price_vs_ma200,
         "rsi": round_opt(rsi_val, 2),
         "macd": round_opt(macd_val, 3),
         "macd_signal": round_opt(macd_sig_val, 3),
         "macd_hist": round_opt(macd_hist_val, 3),
+        "macd_hist_rising": bool(macd_hist_rising),
+        "macd_cross_up_3d": bool(macd_cross_up_3d),
         "volume": int(vol_val) if vol_val is not None else None,
         "vol_ma20": int(vol_ma_val) if vol_ma_val is not None else None,
         "vol_ratio": round_opt(vol_ratio, 2),
+        "avg_daily_value_20d": round_opt(avg_daily_value_20d, 0),
+        "atr14": round_opt(atr14_val, 3),
+        "atr_pct": round_opt(atr_pct, 2),
         "high_52w": round_opt(high_52w, 2),
         "low_52w": round_opt(low_52w, 2),
         "from_52w_high_pct": from_52w_high,
